@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **`remember()` takes `async_embed`.** MindGraph Cloud now answers
+  `POST /memory/remember` once the text is stored and embeds in the background
+  (about 10 ms of server time against about 220 ms). `remember(text,
+  async_embed=False)` waits for the vector as before. The response's
+  `searchable` gains `vector_pending`, and `bands_evaluated` lists the
+  duplicate checks that ran: a write that returns early skips the `semantic`
+  check, so its `near_duplicates` is empty. The `memory()` facade
+  (`/memory/v1/remember`) is unchanged and always waits.
+
 ## 0.21.0 (2026-11-24)
 
 Adds `navigate()` for `POST /navigate` on both `MindGraph` and `AsyncMindGraph`: an agent reads the graph by handles, one move at a time (recursive navigation, batch A4). Needs a server with `/navigate` (mindgraph-rs #266, #271, #273); older servers answer 404.

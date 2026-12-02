@@ -772,15 +772,20 @@ class MindGraph:
         agent_id: str | None = None,
         space_uid: str | None = None,
         on_near_duplicate: Literal["reuse", "create"] | None = None,
+        async_embed: bool | None = None,
     ) -> dict[str, Any]:
-        """Store a small piece of text as a memory, synchronously.
+        """Store a small piece of text as a memory.
 
-        The node is BM25- and vector-searchable when this returns (the
-        ``searchable`` field says which). ``custom_id`` makes re-sends an
-        upsert of the same node: new text bumps the version and keeps
-        history; identical text is a no-op (``action == "unchanged"``).
+        The node is searchable by text when this returns. On MindGraph Cloud
+        the call returns before the vector is stored, so search by meaning
+        follows shortly after (``searchable["vector_pending"]``); pass
+        ``async_embed=False`` to wait for the vector. ``custom_id`` makes
+        re-sends an upsert of the same node: new text bumps the version and
+        keeps history; identical text is a no-op (``action == "unchanged"``).
         Without ``custom_id`` an exact duplicate is reused unless
-        ``on_near_duplicate="create"``.
+        ``on_near_duplicate="create"``. ``bands_evaluated`` lists the
+        duplicate checks that ran: a write that returns early skips
+        ``semantic``, so its ``near_duplicates`` is empty.
         """
         body: dict[str, Any] = {"text": text}
         for key, value in (
@@ -792,6 +797,7 @@ class MindGraph:
             ("agent_id", agent_id),
             ("space_uid", space_uid),
             ("on_near_duplicate", on_near_duplicate),
+            ("async_embed", async_embed),
         ):
             if value is not None:
                 body[key] = value
