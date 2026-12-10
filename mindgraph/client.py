@@ -819,6 +819,12 @@ class MindGraph:
         ``dry_run=True`` previews the affected ``edge_uids`` without changing
         anything. Undo with ``restore(uid)`` and
         ``evolve(action="restore_edge", uid=edge_uid)`` per edge.
+
+        The response carries ``aliases_kept``: how many other memories the caller
+        can see still hold the forgotten label as an alias (at most 100); servers
+        before mindgraph-rs #371 omit it. Refusals, as ``MindGraphError.code``:
+        ``already_forgotten`` (404) when the memory is already forgotten, and
+        ``merged`` (409) when it was merged into another memory (forget that one).
         """
         if not uid and not custom_id:
             raise ValueError("forget() requires uid or custom_id")
