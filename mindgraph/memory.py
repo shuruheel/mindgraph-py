@@ -126,7 +126,7 @@ class RememberResponse(Envelope):
 class ForgetUndo(TypedDict):
     node: str
 
-class ForgetResponse(Envelope):
+class _ForgetReceipt(Envelope):
     uid: str
     label: str
     dry_run: bool
@@ -136,6 +136,11 @@ class ForgetResponse(Envelope):
     edges_tombstoned: int
     would_tombstone_edges: int
     undo: ForgetUndo
+
+class ForgetResponse(_ForgetReceipt, total=False):
+    # Other visible memories still holding this label as an alias (at most 100).
+    # Servers before mindgraph-rs #371 omit it.
+    aliases_kept: int
 
 class ContextResponse(Envelope, total=False):
     graph: dict[str, list[dict[str, Any]]]
@@ -188,6 +193,9 @@ class MemoryClient:
     def forget(self, *, uid: Optional[str] = None, custom_id: Optional[str] = None,
                dry_run: bool = False, cascade: Literal[False] = False,
                reason: Optional[str] = None) -> ForgetResponse:
+        """Forget one memory. Refused with ``already_forgotten`` (404) for a memory
+        already forgotten and ``merged`` (409) for one merged into another; read
+        ``MindGraphError.code``."""
         if bool(uid) == bool(custom_id):
             raise ValueError("Provide exactly one uid or custom_id")
         return cast(ForgetResponse, self._call("forget", {"uid": uid, "custom_id": custom_id,

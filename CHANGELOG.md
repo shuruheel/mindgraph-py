@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Forget responses carry `aliases_kept`, and two refusals are documented.**
+  The `memory()` facade's `ForgetResponse` gains optional `aliases_kept`: how
+  many other memories the caller can see still hold the forgotten label as an
+  alias (at most 100). `forget()` is refused with `already_forgotten` (404) for
+  a memory already forgotten and `merged` (409) for one merged into another, as
+  `MindGraphError.code`. Needs mindgraph-rs #371 and #373; older servers omit
+  the field.
+
 - **`remember()` takes `async_embed`.** MindGraph Cloud now answers
   `POST /memory/remember` once the text is stored and embeds in the background
   (about 10 ms of server time against about 220 ms). `remember(text,
