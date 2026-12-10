@@ -5,16 +5,30 @@ name: Live E2E (manual)
 # org the key belongs to. NEVER point MINDGRAPH_E2E_API_KEY at a customer org —
 # use a DEDICATED TEST ORG key. Set it in repo secrets as MINDGRAPH_E2E_API_KEY.
 on:
+  schedule:
+    # Nightly zero-leak 5-step synthetic canary against the dedicated test org.
+    - cron: '29 4 * * *'
   workflow_dispatch:
     inputs:
       base_url:
         description: 'API base URL to target (test org)'
         required: false
         default: 'https://api.mindgraph.cloud'
+      suite:
+        description: 'Suite to run: canary (5-step zero-leak) or full (test_integration.py)'
+        required: false
+        default: 'canary'
+        type: choice
+        options:
+          - canary
+          - full
 
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -25,7 +39,16 @@ jobs:
       - name: Install (with dev deps)
         run: pip install -e ".[dev]"
 
-      - name: Live integration tests (mutates the test org)
+      - name: 5-step zero-leak canary
+        if: github.event_name == 'schedule' || inputs.suite != 'full'
+        env:
+          MINDGRAPH_CANARY: '1'
+          API_KEY: ${{ secrets.MINDGRAPH_E2E_API_KEY }}
+          MINDGRAPH_BASE_URL: ${{ inputs.base_url || 'https://api.mindgraph.cloud' }}
+        run: pytest tests/test_canary.py -v
+
+      - name: Full live integration tests (manual only; mutates test org)
+        if: github.event_name == 'workflow_dispatch' && inputs.suite == 'full'
         env:
           MINDGRAPH_E2E: '1'
           API_KEY: ${{ secrets.MINDGRAPH_E2E_API_KEY }}
