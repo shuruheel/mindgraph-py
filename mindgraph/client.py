@@ -1356,6 +1356,105 @@ class MindGraph:
             },
         )
 
+    def forage(
+        self,
+        query: str,
+        *,
+        k: int | None = None,
+        inhibit_invalidated: bool | None = None,
+        inhibit_superseded: bool | None = None,
+        max_bridge_degree: int | None = None,
+        min_anchor_score: float | None = None,
+        hnsw_max_dist: float | None = None,
+        recorded_by: float | None = None,
+        occurred_before: str | None = None,
+    ) -> dict[str, Any]:
+        """Cross-tree recursive-Datalog memory foraging (`POST /retrieve` `action="forage"`)."""
+        body: dict[str, Any] = {"action": "forage", "query": query}
+        if k is not None:
+            body["k"] = k
+        if inhibit_invalidated is not None:
+            body["inhibit_invalidated"] = inhibit_invalidated
+        if inhibit_superseded is not None:
+            body["inhibit_superseded"] = inhibit_superseded
+        if max_bridge_degree is not None:
+            body["max_bridge_degree"] = max_bridge_degree
+        if min_anchor_score is not None:
+            body["min_anchor_score"] = min_anchor_score
+        if hnsw_max_dist is not None:
+            body["hnsw_max_dist"] = hnsw_max_dist
+        if recorded_by is not None:
+            body["recorded_by"] = recorded_by
+        if occurred_before is not None:
+            body["occurred_before"] = occurred_before
+        return self._request("POST", "/retrieve", body)
+
+    def pareto_paths(
+        self,
+        uid: str,
+        *,
+        end_uid: str | None = None,
+        max_hops: int | None = None,
+        reference_time: float | None = None,
+    ) -> dict[str, Any]:
+        """Multi-objective Pareto skyline reachability (`POST /traverse` `action="pareto_paths"`)."""
+        body: dict[str, Any] = {"action": "pareto_paths", "start_uid": uid}
+        if end_uid is not None:
+            body["end_uid"] = end_uid
+        if max_hops is not None:
+            body["max_hops"] = max_hops
+        if reference_time is not None:
+            body["reference_time"] = reference_time
+        return self._request("POST", "/traverse", body)
+
+    def atms_support(
+        self,
+        uid: str,
+        *,
+        target_uids: list[str] | None = None,
+        max_hops: int | None = None,
+    ) -> dict[str, Any]:
+        """Native ATMS minimal-environment truth maintenance (`POST /traverse` `action="atms_support"`)."""
+        body: dict[str, Any] = {"action": "atms_support", "start_uid": uid}
+        if target_uids is not None:
+            body["target_uids"] = target_uids
+        if max_hops is not None:
+            body["max_hops"] = max_hops
+        return self._request("POST", "/traverse", body)
+
+    def detect_cycles(
+        self,
+        uid: str,
+        *,
+        target_uids: list[str] | None = None,
+        edge_types: list[str] | None = None,
+        max_hops: int | None = None,
+    ) -> dict[str, Any]:
+        """Native `<~ StronglyConnectedComponents` cycle detection (`POST /traverse` `action="cycles"`)."""
+        body: dict[str, Any] = {"action": "cycles", "start_uid": uid}
+        if target_uids is not None:
+            body["target_uids"] = target_uids
+        if edge_types is not None:
+            body["edge_types"] = edge_types
+        if max_hops is not None:
+            body["max_hops"] = max_hops
+        return self._request("POST", "/traverse", body)
+
+    def thematic_highways(
+        self,
+        uid: str,
+        *,
+        k: int | None = None,
+        max_distance: float | None = None,
+    ) -> dict[str, Any]:
+        """Upper-layer HNSW thematic highway neighbors (`POST /traverse` `action="thematic_highways"`)."""
+        body: dict[str, Any] = {"action": "thematic_highways", "start_uid": uid}
+        if k is not None:
+            body["k"] = k
+        if max_distance is not None:
+            body["max_distance"] = max_distance
+        return self._request("POST", "/traverse", body)
+
     def subgraph(
         self,
         uid: str,
@@ -1594,6 +1693,7 @@ class MindGraph:
         intent: str | None = None,
         rerank: bool | None = None,
         known_on: str | None = None,
+        include_forage: bool | None = None,
     ) -> dict[str, Any]:
         """Retrieve context from the knowledge graph.
 
@@ -1652,6 +1752,9 @@ class MindGraph:
                 are returned; undated nodes are excluded under a window.
             include_ledger: Re-admit operational ledger and work-state nodes
                 (sessions, executions, tasks, plans), excluded by default.
+            include_forage: Override the default-on additive cross-tree foraging
+                leg (``False`` to opt out; ``True`` to force execution and return
+                the ``forage`` telemetry block).
             article_char_limit: Bound each article's ``content`` to this many
                 characters by query-aware excerpting (default 6000; 0 =
                 unlimited). The response flags ``excerpted``.
@@ -1735,6 +1838,8 @@ class MindGraph:
             body["rerank"] = rerank
         if known_on is not None:
             body["known_on"] = known_on
+        if include_forage is not None:
+            body["include_forage"] = include_forage
         result = self._request("POST", "/retrieve/context", body)
         # A server that predates ``known_on`` ignores the field and answers
         # from today's graph. Refuse that answer rather than return it under a date.
@@ -2584,6 +2689,105 @@ class AsyncMindGraph:
                 "max_hops": max_hops,
             },
         )
+
+    async def forage(
+        self,
+        query: str,
+        *,
+        k: int | None = None,
+        inhibit_invalidated: bool | None = None,
+        inhibit_superseded: bool | None = None,
+        max_bridge_degree: int | None = None,
+        min_anchor_score: float | None = None,
+        hnsw_max_dist: float | None = None,
+        recorded_by: float | None = None,
+        occurred_before: str | None = None,
+    ) -> Dict[str, Any]:
+        """Cross-tree recursive-Datalog memory foraging (`POST /retrieve` `action="forage"`)."""
+        body: dict[str, Any] = {"action": "forage", "query": query}
+        if k is not None:
+            body["k"] = k
+        if inhibit_invalidated is not None:
+            body["inhibit_invalidated"] = inhibit_invalidated
+        if inhibit_superseded is not None:
+            body["inhibit_superseded"] = inhibit_superseded
+        if max_bridge_degree is not None:
+            body["max_bridge_degree"] = max_bridge_degree
+        if min_anchor_score is not None:
+            body["min_anchor_score"] = min_anchor_score
+        if hnsw_max_dist is not None:
+            body["hnsw_max_dist"] = hnsw_max_dist
+        if recorded_by is not None:
+            body["recorded_by"] = recorded_by
+        if occurred_before is not None:
+            body["occurred_before"] = occurred_before
+        return await self._request("POST", "/retrieve", body)
+
+    async def pareto_paths(
+        self,
+        uid: str,
+        *,
+        end_uid: str | None = None,
+        max_hops: int | None = None,
+        reference_time: float | None = None,
+    ) -> Dict[str, Any]:
+        """Multi-objective Pareto skyline reachability (`POST /traverse` `action="pareto_paths"`)."""
+        body: dict[str, Any] = {"action": "pareto_paths", "start_uid": uid}
+        if end_uid is not None:
+            body["end_uid"] = end_uid
+        if max_hops is not None:
+            body["max_hops"] = max_hops
+        if reference_time is not None:
+            body["reference_time"] = reference_time
+        return await self._request("POST", "/traverse", body)
+
+    async def atms_support(
+        self,
+        uid: str,
+        *,
+        target_uids: list[str] | None = None,
+        max_hops: int | None = None,
+    ) -> Dict[str, Any]:
+        """Native ATMS minimal-environment truth maintenance (`POST /traverse` `action="atms_support"`)."""
+        body: dict[str, Any] = {"action": "atms_support", "start_uid": uid}
+        if target_uids is not None:
+            body["target_uids"] = target_uids
+        if max_hops is not None:
+            body["max_hops"] = max_hops
+        return await self._request("POST", "/traverse", body)
+
+    async def detect_cycles(
+        self,
+        uid: str,
+        *,
+        target_uids: list[str] | None = None,
+        edge_types: list[str] | None = None,
+        max_hops: int | None = None,
+    ) -> Dict[str, Any]:
+        """Native `<~ StronglyConnectedComponents` cycle detection (`POST /traverse` `action="cycles"`)."""
+        body: dict[str, Any] = {"action": "cycles", "start_uid": uid}
+        if target_uids is not None:
+            body["target_uids"] = target_uids
+        if edge_types is not None:
+            body["edge_types"] = edge_types
+        if max_hops is not None:
+            body["max_hops"] = max_hops
+        return await self._request("POST", "/traverse", body)
+
+    async def thematic_highways(
+        self,
+        uid: str,
+        *,
+        k: int | None = None,
+        max_distance: float | None = None,
+    ) -> Dict[str, Any]:
+        """Upper-layer HNSW thematic highway neighbors (`POST /traverse` `action="thematic_highways"`)."""
+        body: dict[str, Any] = {"action": "thematic_highways", "start_uid": uid}
+        if k is not None:
+            body["k"] = k
+        if max_distance is not None:
+            body["max_distance"] = max_distance
+        return await self._request("POST", "/traverse", body)
 
     async def navigate(
         self,

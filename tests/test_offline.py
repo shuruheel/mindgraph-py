@@ -897,3 +897,94 @@ class TestRetryAfterHonored:
         assert mg.health() == {"ok": True}
         assert sleeps[0] == 10.0  # hostile header capped
         assert sleeps[1] > 0  # legacy server: default backoff path retained
+
+
+def test_recursive_datalog_methods_and_retryability():
+    from mindgraph._retry import can_retry_request
+
+    cap = Capture()
+    client = make_client(cap, response_json={"ok": True})
+
+    client.forage("Zephyr Harbor", k=8, occurred_before="2026-09-01")
+    assert cap.path == "/retrieve"
+    assert cap.body == {
+        "action": "forage",
+        "query": "Zephyr Harbor",
+        "k": 8,
+        "occurred_before": "2026-09-01",
+    }
+    assert can_retry_request("POST", "/retrieve", cap.body) is True
+
+    client.retrieve_context("Zephyr Harbor", include_forage=False)
+    assert cap.path == "/retrieve/context"
+    assert cap.body == {"query": "Zephyr Harbor", "include_forage": False}
+
+    client.pareto_paths("n_1", end_uid="n_2", max_hops=4)
+    assert cap.path == "/traverse"
+    assert cap.body == {
+        "action": "pareto_paths",
+        "start_uid": "n_1",
+        "end_uid": "n_2",
+        "max_hops": 4,
+    }
+    assert can_retry_request("POST", "/traverse", cap.body) is True
+
+    client.atms_support("n_1", target_uids=["n_2"], max_hops=6)
+    assert cap.body == {
+        "action": "atms_support",
+        "start_uid": "n_1",
+        "target_uids": ["n_2"],
+        "max_hops": 6,
+    }
+    assert can_retry_request("POST", "/traverse", cap.body) is True
+
+    client.detect_cycles("n_1", edge_types=["SUPERSEDES"], max_hops=8)
+    assert cap.body == {
+        "action": "cycles",
+        "start_uid": "n_1",
+        "edge_types": ["SUPERSEDES"],
+        "max_hops": 8,
+    }
+    assert can_retry_request("POST", "/traverse", cap.body) is True
+
+    client.thematic_highways("n_1", k=5, max_distance=0.45)
+    assert cap.body == {
+        "action": "thematic_highways",
+        "start_uid": "n_1",
+        "k": 5,
+        "max_distance": 0.45,
+    }
+    assert can_retry_request("POST", "/traverse", cap.body) is True
+    client.close()
+
+
+def test_async_recursive_datalog_methods_match_sync():
+    import asyncio
+    from mindgraph import AsyncMindGraph
+
+    seen: list[tuple[str, dict]] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, json.loads(request.content.decode())))
+        return httpx.Response(200, json={"ok": True})
+
+    async def run() -> None:
+        client = AsyncMindGraph(BASE_URL, api_key="mg_test_key")
+        client._client = httpx.AsyncClient(
+            base_url=client.base_url, transport=httpx.MockTransport(handler)
+        )
+        await client.forage("Zephyr Harbor", k=6)
+        await client.pareto_paths("n_1", max_hops=3)
+        await client.atms_support("n_1", target_uids=["n_2"], max_hops=6)
+        await client.detect_cycles("n_1", edge_types=["SUPERSEDES"])
+        await client.thematic_highways("n_1", k=4, max_distance=0.45)
+        await client.aclose()
+
+    asyncio.run(run())
+    assert seen == [
+        ("/retrieve", {"action": "forage", "query": "Zephyr Harbor", "k": 6}),
+        ("/traverse", {"action": "pareto_paths", "start_uid": "n_1", "max_hops": 3}),
+        ("/traverse", {"action": "atms_support", "start_uid": "n_1", "target_uids": ["n_2"], "max_hops": 6}),
+        ("/traverse", {"action": "cycles", "start_uid": "n_1", "edge_types": ["SUPERSEDES"]}),
+        ("/traverse", {"action": "thematic_highways", "start_uid": "n_1", "k": 4, "max_distance": 0.45}),
+    ]
