@@ -988,3 +988,89 @@ def test_async_recursive_datalog_methods_match_sync():
         ("/traverse", {"action": "cycles", "start_uid": "n_1", "edge_types": ["SUPERSEDES"]}),
         ("/traverse", {"action": "thematic_highways", "start_uid": "n_1", "k": 4, "max_distance": 0.45}),
     ]
+
+
+def test_cx21_about_role_and_causes_edge_roundtrip():
+    """T-X09: About { role } and Causes { mechanism_uid, necessity, lag, confidence_basis } wire parity."""
+    seen: list[tuple[str, str, dict | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode()) if request.content else None
+        seen.append((request.method, str(request.url), body))
+        if request.method == "GET" and request.url.path == "/edges":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "uid": "e-about",
+                        "from_uid": "c-1",
+                        "to_uid": "ent-1",
+                        "edge_type": "ABOUT",
+                        "props": {"_type": "About", "role": "subject"},
+                    },
+                    {
+                        "uid": "e-causes",
+                        "from_uid": "ev-1",
+                        "to_uid": "ev-2",
+                        "edge_type": "CAUSES",
+                        "props": {
+                            "_type": "Causes",
+                            "mechanism_uid": "mech-1",
+                            "necessity": "contributory",
+                            "lag": "2 days",
+                            "confidence_basis": "rct",
+                        },
+                    },
+                ],
+            )
+        return httpx.Response(200, json={"uid": "e-ok"})
+
+    client = MindGraph(BASE_URL, api_key="test-placeholder")
+    client._client = httpx.Client(
+        base_url=client.base_url, transport=httpx.MockTransport(handler)
+    )
+    try:
+        client.add_edge("c-1", "ent-1", "About", props={"role": "subject"})
+        client.add_edge(
+            "ev-1",
+            "ev-2",
+            "Causes",
+            props={
+                "mechanism_uid": "mech-1",
+                "necessity": "contributory",
+                "lag": "2 days",
+                "confidence_basis": "rct",
+            },
+        )
+        edges = client.get_edges(from_uid="c-1")
+        client.get_edge_between("ev-1", "ev-2", edge_type="CAUSES")
+    finally:
+        client.close()
+
+    assert seen[0][2] == {
+        "from_uid": "c-1",
+        "to_uid": "ent-1",
+        "props": {"_type": "About", "role": "subject"},
+    }
+    assert seen[1][2] == {
+        "from_uid": "ev-1",
+        "to_uid": "ev-2",
+        "props": {
+            "_type": "Causes",
+            "mechanism_uid": "mech-1",
+            "necessity": "contributory",
+            "lag": "2 days",
+            "confidence_basis": "rct",
+        },
+    }
+    assert edges[0]["edge_type"] == "ABOUT"
+    assert edges[0]["props"] == {"_type": "About", "role": "subject"}
+    assert edges[1]["edge_type"] == "CAUSES"
+    assert edges[1]["props"] == {
+        "_type": "Causes",
+        "mechanism_uid": "mech-1",
+        "necessity": "contributory",
+        "lag": "2 days",
+        "confidence_basis": "rct",
+    }
+    assert "edge_type=CAUSES" in seen[3][1]
