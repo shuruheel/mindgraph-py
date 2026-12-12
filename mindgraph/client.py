@@ -13,6 +13,7 @@ from urllib.parse import quote
 import httpx
 
 from ._errors import MindGraphError
+from .graph_clear import GraphClearJob, clear_request, clear_response, confirm_clear, graph_clear_job
 from ._retry import TERMINAL_CODES, can_retry_request, retry_delay
 from .document_lifecycle import (
     DEFAULT_WAIT_INTERVAL_MS,
@@ -201,6 +202,10 @@ class MindGraph:
                     time.sleep(delay)
                     continue
                 raise err
+            if path == "/v1/graph-clear":
+                return clear_response(resp, 200)
+            if path == "/clear" and isinstance(json, dict) and json.get("background"):
+                return clear_response(resp, 202)
             if (path == "/memory/v1" or path.startswith("/memory/v1/")) and not 200 <= resp.status_code < 300:
                 raise MindGraphError("Memory endpoint did not return success", resp.status_code,
                                      {"code": "endpoint_unavailable", "retriable": False})
@@ -959,11 +964,24 @@ class MindGraph:
             {"action": "stale_derivations", "limit": limit, "offset": offset},
         )
 
-    def retrieve(self, **kwargs: Any) -> list[dict[str, Any]]:
-        """Retrieve nodes by action. Returns a list of results.
+    @overload
+    def retrieve(self, *, action: Literal["forage", "curation_counts"], **kwargs: Any) -> dict[str, Any]: ...
 
-        Note: ``action="semantic"`` requires a configured embedding provider
-        on the server. For semantic search, use :meth:`retrieve_context` instead.
+    @overload
+    def retrieve(
+        self, *, action: Literal[
+            "text", "semantic", "hybrid", "active_goals", "open_questions", "weak_claims",
+            "pending_approvals", "unresolved_contradictions", "merge_candidates",
+            "stale_derivations", "preferences", "layer", "recent",
+        ], **kwargs: Any,
+    ) -> list[dict[str, Any]]: ...
+
+    @overload
+    def retrieve(self, **kwargs: Any) -> Union[list[dict[str, Any]], dict[str, Any]]: ...
+
+    def retrieve(self, **kwargs: Any) -> Union[list[dict[str, Any]], dict[str, Any]]:
+        """Retrieve by action. Forage and curation counts return objects.
+        Other actions return lists. Semantic retrieval needs an embedding provider.
         """
         return self._request("POST", "/retrieve", kwargs)
 
@@ -1788,7 +1806,8 @@ class MindGraph:
             project_uid: Corpus Project whose member sources define retrieval.
             node_limit: Max graph nodes (default 10).
             article_limit: Max wiki articles (default 3). Set 0 to skip.
-            chunk_limit: Max raw chunks (default 0). Set >0 to include source text.
+            chunk_limit: Omit for the server default on text reads. Zero excludes
+                source text and a positive limit requests source windows.
             node_types: Filter to specific node types.
             layer: Filter to a specific layer.
             include_graph: Include graph nodes and edges (default True).
@@ -2057,7 +2076,29 @@ class MindGraph:
         return self._request("POST", "/ingest/embed-all")
 
     def clear_graph(self) -> dict[str, Any]:
-        return self._request("POST", "/clear")
+        """Synchronous standalone clear. In Cloud use start_graph_clear with an owner JWT."""
+        return self._request("POST", "/clear", {})
+
+    def get_graph_clear(self, expected: Optional[GraphClearJob] = None) -> Optional[GraphClearJob]:
+        """Latest Cloud receipt. Pass the original job to reject an unrelated receipt."""
+        return graph_clear_job(
+            self._request("GET", "/v1/graph-clear"), 200,
+            expected["org_id"] if expected is not None else self._client.headers.get("X-MindGraph-Org"),
+            expected["id"] if expected is not None else None,
+        )
+
+    def start_graph_clear(
+        self, *, expected_org_id: str, acknowledge_irreversible: Literal[True],
+    ) -> GraphClearJob:
+        """Start an irreversible Cloud clear with an owner JWT. After a lost
+        response use get_graph_clear to reconcile. Never resubmit automatically.
+        """
+        confirm_clear(expected_org_id, acknowledge_irreversible, self._client.headers.get("X-MindGraph-Org"))
+        body, previous_id = clear_request(self._request("GET", "/v1/graph-clear"), expected_org_id)
+        response = self._request("POST", "/clear", body)
+        job = graph_clear_job(response, 202, expected_org_id, previous_id=previous_id)
+        assert job is not None
+        return job
 
     # ── Wiki ──────────────────────────────────────────────────────────────
 
@@ -2655,7 +2696,7 @@ class MindGraph:
 
 
 class AsyncMindGraph:
-    """Async client for MindGraph document readiness & ingestion APIs (`httpx.AsyncClient`)."""
+    """Async client for MindGraph document, traversal and Cloud graph clear APIs."""
 
     def __init__(
         self,
@@ -2725,6 +2766,10 @@ class AsyncMindGraph:
                     await asyncio.sleep(delay)
                     continue
                 raise err
+            if path == "/v1/graph-clear":
+                return clear_response(resp, 200)
+            if path == "/clear" and isinstance(json, dict) and json.get("background"):
+                return clear_response(resp, 202)
             if not resp.content:
                 return None
             return resp.json()
@@ -2732,6 +2777,27 @@ class AsyncMindGraph:
 
     async def get_job(self, job_id: str) -> Dict[str, Any]:
         return await self._request("GET", f"/jobs/{quote(job_id, safe='')}")
+
+    async def get_graph_clear(self, expected: Optional[GraphClearJob] = None) -> Optional[GraphClearJob]:
+        """Latest Cloud receipt. Pass the original job to reject an unrelated receipt."""
+        return graph_clear_job(
+            await self._request("GET", "/v1/graph-clear"), 200,
+            expected["org_id"] if expected is not None else self._client.headers.get("X-MindGraph-Org"),
+            expected["id"] if expected is not None else None,
+        )
+
+    async def start_graph_clear(
+        self, *, expected_org_id: str, acknowledge_irreversible: Literal[True],
+    ) -> GraphClearJob:
+        """Start an irreversible Cloud clear with an owner JWT. After a lost
+        response use get_graph_clear to reconcile. Never resubmit automatically.
+        """
+        confirm_clear(expected_org_id, acknowledge_irreversible, self._client.headers.get("X-MindGraph-Org"))
+        body, previous_id = clear_request(await self._request("GET", "/v1/graph-clear"), expected_org_id)
+        response = await self._request("POST", "/clear", body)
+        job = graph_clear_job(response, 202, expected_org_id, previous_id=previous_id)
+        assert job is not None
+        return job
 
     async def epistemic_support(
         self,
@@ -2966,6 +3032,7 @@ __all__ = [
     "ExhibitKind",
     "ExhibitOfProps",
     "ExhibitProps",
+    "GraphClearJob",
     "MindGraph",
     "MindGraphError",
     "ReadinessDimension",

@@ -266,6 +266,7 @@ def test_retrieve_action_set_is_exact():
         "text",
         "semantic",
         "hybrid",
+        "forage",
         "active_goals",
         "open_questions",
         "weak_claims",
@@ -706,30 +707,22 @@ def test_argue_is_monolithic_no_action_evidence_array():
 
 # ---------------------------------------------------------------------------
 # The full /retrieve action set is reachable through the raw retrieve() method
-# (the Python RetrieveRequest is untyped **kwargs, so all 14 are accepted).
+# (the Python RetrieveRequest is untyped **kwargs, so all listed actions are accepted).
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("action", sorted(VALID_ACTIONS["/retrieve"]))
 def test_retrieve_accepts_every_valid_action(action: str):
     cap = Capture()
-    client = make_client(cap, response_json=[])
-    client.retrieve(action=action)
-    body = cap.body
+    objects = {
+        "forage": {"mode": "forage", "items": [], "returned_count": 0},
+        "curation_counts": {"contradictions": 1, "merge_candidates": 0, "stale_derivations": 2},
+    }
+    expected = objects.get(action, [])
+    with make_client(cap, response_json=expected) as client:
+        assert client.retrieve(action=action) == expected
     assert cap.path == "/retrieve"
-    assert body.get("action") == action
-    client.close()
-
-
-def test_retrieve_includes_merge_candidates_and_curation_counts():
-    """These two are valid server-side but omitted from the TS enum (R4 #3).
-    Python's untyped kwargs accept both — assert they reach the wire."""
-    for action in ("merge_candidates", "curation_counts"):
-        cap = Capture()
-        client = make_client(cap, response_json=[])
-        client.retrieve(action=action)
-        assert cap.body.get("action") == action
-        client.close()
+    assert cap.body.get("action") == action
 
 
 # ---------------------------------------------------------------------------
@@ -771,8 +764,6 @@ KNOWN_DIVERGENCES = [
     "(TS addClaim -> POST /epistemic/argument -> Claim). Different endpoint AND node type.",
     "R4#2 add_evidence sends a single OBJECT under 'evidence' with 'summary' "
     "(TS addEvidence sends an ARRAY + props).",
-    "R4#3 Python retrieve() accepts merge_candidates and curation_counts "
-    "(TS RetrieveRequest.action omits both, though both are valid server-side).",
     "R4#4 get_article_by_subject maps ONLY 404 -> None and re-raises other errors "
     "(TS getArticleBySubject swallows ALL errors as not-found).",
     "R4#5 Python client has a 30s default timeout (TS request() has no timeout).",
@@ -803,15 +794,6 @@ def test_known_divergence_2_add_evidence_sends_single_object():
     assert body["evidence"]["label"] == "Evidence label"
     assert body["evidence"]["summary"] == "the description"
     client.close()
-
-
-def test_known_divergence_3_retrieve_accepts_ts_omitted_actions():
-    for action in ("merge_candidates", "curation_counts"):
-        cap = Capture()
-        client = make_client(cap, response_json=[])
-        client.retrieve(action=action)
-        assert cap.body.get("action") == action
-        client.close()
 
 
 def test_known_divergence_4_get_article_by_subject_404_only():
@@ -851,7 +833,7 @@ def test_known_divergence_5_default_timeout_is_30s():
 
 def test_known_divergences_documented():
     """Guard: the allowlist stays populated so divergences remain visible."""
-    assert len(KNOWN_DIVERGENCES) == 5
+    assert len(KNOWN_DIVERGENCES) == 4
     assert all(d.startswith("R4#") for d in KNOWN_DIVERGENCES)
 
 

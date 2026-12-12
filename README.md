@@ -129,7 +129,7 @@ entity = graph.find_or_create_entity("Some Entity")
 |--------|-------------|
 | `session(**kwargs)` | Open a session, record traces, or close a session |
 | `journal(label, props?, *, summary?, session_uid?, ...)` | Record a journal entry linked to an optional session |
-| `remember(text, *, custom_id?, label?, space_uid?, on_near_duplicate?)` | Small-text fast path: synchronous write, BM25- and vector-searchable on return; `custom_id` makes re-sends an upsert |
+| `remember(text, *, custom_id?, label?, space_uid?, on_near_duplicate?, async_embed?)` | Cloud can return after text indexing while `searchable.vector_pending` is true. Set `async_embed=False` to wait for the vector. A stable `custom_id` makes retries an upsert |
 | `forget(*, uid? \| custom_id?, dry_run?, cascade?, reason?)` | Reversible removal; `dry_run=True` previews the affected edge uids |
 | `set_remember_instructions(text, *, space_uid?)` / `get_remember_instructions()` | Per-Space guidance for what agents should remember; surfaced on `remember()` and `retrieve_context()` |
 | `distill(**kwargs)` | Create a Summary, Lesson, or governed Skill candidate with source provenance |
@@ -234,9 +234,11 @@ See the [Operational Ontology](https://mindgraph.cloud/docs/ontology) and [Conne
 | `get_document_status(document_uid)` | Read authoritative document readiness (`document-status.v1`: `lexical`, `vector`, `extraction`, `attempt_state`, `job_available`) — sync on `MindGraph` and async on `AsyncMindGraph` |
 | `wait_for_document(document_uid, *, attempt_id?, until?, timeout_ms?, interval_ms?, cancel_event?)` | Read-only bounded poll (`1 <= timeout_ms <= 300_000`) until `until` (`"lexical"`, `"vector"`, or `"extraction"`) is `"ready"`; pins `attempt_id`, retries `409 status_changed` & `Retry-After`, supports `threading.Event` / `asyncio.Event`, raises typed errors (`DocumentSupersededError`, `ReadinessUnknownError`, `ReadinessNotRequestedError`, `DocumentIncompleteError`, `DocumentWaitTimeoutError`, `DocumentWaitCancelledError`) |
 | `resume_document(doc_uid, *, layers?, agent_id?, reprocess?)` | Resume an incomplete document ingestion (`reprocess=True` allows redoing completed passes whose pipeline digest changed) |
-| `retrieve_context(query, *, graph_expansion_limit?, graph_max_depth?, known_on?, ...)` | Direct retrieval plus optional cheapest-first graph expansion |
+| `retrieve_context(query, *, include_forage?, chunk_limit?, known_on?, ...)` | Use `known_on` for a recorded-time read and `include_forage` to control graph foraging. Omit `chunk_limit` to use server defaults on text reads or set it to zero to exclude source passages |
 | `get_job(job_id)` | Get in-memory async job status and progress |
-| `clear_graph()` | Clear all graph data |
+| `clear_graph()` | Synchronously clear a standalone graph |
+| `start_graph_clear(*, expected_org_id, acknowledge_irreversible)` | Start an irreversible Cloud clear with an owner JWT, the expected organization ID and explicit acknowledgement. Returns a job receipt |
+| `get_graph_clear(expected=None)` | Read the latest Cloud clear receipt. Pass the original job to verify both its ID and organization |
 
 #### Waiting for document readiness (`document-status.v1`)
 
@@ -269,9 +271,27 @@ async with AsyncMindGraph(base_url, api_key=api_key) as agraph:
 
 | Method | Description |
 |--------|-------------|
-| `retrieve(**kwargs)` | Unified retrieval: text search, active goals, open questions, weak claims |
+| `retrieve(**kwargs)` | Returns an object for `forage` and `curation_counts` and a list for all other actions |
+| `forage(query, **options)` | Find evidence across connected topics and inspect the search stop reason |
+| `pareto_paths(uid, **options)` | Find paths balancing uncertainty, staleness and hub dilution |
+| `atms_support(uid, **options)` | Find minimal sets of assumptions that support a conclusion |
+| `detect_cycles(uid, **options)` | Report cycles among related nodes |
+| `thematic_highways(uid, **options)` | Find nearby themes in the upper layers of the vector index |
+| `navigate(action, **kwargs)` | Search, open, follow and check graph items by handle |
 | `traverse(**kwargs)` | Budgeted min-cost traversal; response depth is witness-path hops |
-| `evolve(**kwargs)` | Lifecycle mutations: update, tombstone, restore, decay, history |
+| `evolve(**kwargs)` | Update, correct, retract or restore a node, undo a correction, inspect history, or promote a node into a Space |
+
+### Write readiness and Cloud clear receipts
+
+On direct `remember()` calls, check `bands_evaluated` before interpreting an empty
+`near_duplicates` list. A background embedding can skip the semantic check.
+The versioned `memory()` API still waits for vector indexing.
+
+A Cloud clear requires `expected_org_id` and `acknowledge_irreversible` set to
+`True`. The client checks for receipt support before submitting once.
+After an interrupted connection, use `get_graph_clear()` to inspect the latest job.
+A failed or interrupted job can have removed data. Check the receipt and graph
+state before taking further action. The SDK never retries the clear automatically.
 
 ### Health & Stats
 
