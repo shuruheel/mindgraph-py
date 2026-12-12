@@ -7,7 +7,7 @@ import math
 import threading
 import time
 from copy import deepcopy
-from typing import Any, Dict, List, Literal, Optional, TypedDict, Union, overload
+from typing import Any, Dict, List, Literal, Optional, Tuple, TypedDict, Union, overload
 from urllib.parse import quote
 
 import httpx
@@ -49,6 +49,68 @@ class SkillDistillProps(_RequiredSkillDistillProps, total=False):
     """Caller-authored content for a governed skill candidate."""
 
     license: str
+
+
+ExhibitKind = Literal[
+    "figure",
+    "chart",
+    "diagram",
+    "image",
+    "schematic",
+    "slide",
+    "table",
+]
+
+
+class ExhibitProps(TypedDict, total=False):
+    """Multimodal still-image or structured tabular exhibit props (`NodeType::Exhibit`, `D-X8`).
+
+    Binary image/PDF bytes never live in graph storage (`I6`); ``asset_key``,
+    ``thumbnail_key``, ``sha256``, and ``source_withheld`` are server-owned custody fields.
+    """
+
+    exhibit_kind: ExhibitKind
+    label_in_doc: Optional[str]
+    caption: Optional[str]
+    visual_summary: str
+    ocr_text: Optional[str]
+    asset_key: Optional[str]
+    thumbnail_key: Optional[str]
+    sha256: Optional[str]
+    source_withheld: Optional[str]
+    mime_type: Optional[str]
+    dimensions_px: Optional[Tuple[int, int]]
+    page: Optional[int]
+    bbox_norm: Optional[Tuple[float, float, float, float]]
+    structured_data: Any
+
+
+AboutRole = Literal["subject", "object", "topic", "callout"]
+
+
+class AboutProps(TypedDict, total=False):
+    """Properties for ``ABOUT`` edges (``props._type = "About"``, `D-X3`/`D-X8`)."""
+
+    role: Optional[AboutRole]
+
+
+class DepictsProps(TypedDict, total=False):
+    """Properties for ``DEPICTS`` multimodal depiction edges (``props._type = "Depicts"``, `D-X8`)."""
+
+    role: Optional[str]
+
+
+class ExhibitOfProps(TypedDict, total=False):
+    """Properties for server-owned ``EXHIBIT_OF`` custody edges (``props._type = "ExhibitOf"``, `D-X8`)."""
+
+
+class CausesProps(TypedDict, total=False):
+    """Properties for ``CAUSES`` causal reasoning edges (``props._type = "Causes"``, `D-X4`)."""
+
+    mechanism_uid: Optional[str]
+    necessity: Optional[str]
+    lag: Optional[str]
+    confidence_basis: Optional[str]
 
 
 NavigateMove = Literal[
@@ -2886,9 +2948,13 @@ class AsyncMindGraph:
 
 
 __all__ = [
+    "AboutProps",
+    "AboutRole",
     "AsyncMindGraph",
     "AttemptState",
+    "CausesProps",
     "DOCUMENT_STATUS_CONTRACT",
+    "DepictsProps",
     "DimensionState",
     "DocumentIncompleteError",
     "DocumentStatus",
@@ -2897,6 +2963,9 @@ __all__ = [
     "DocumentSupersededError",
     "DocumentWaitCancelledError",
     "DocumentWaitTimeoutError",
+    "ExhibitKind",
+    "ExhibitOfProps",
+    "ExhibitProps",
     "MindGraph",
     "MindGraphError",
     "ReadinessDimension",

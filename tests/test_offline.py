@@ -1074,3 +1074,205 @@ def test_cx21_about_role_and_causes_edge_roundtrip():
         "confidence_basis": "rct",
     }
     assert "edge_type=CAUSES" in seen[3][1]
+
+
+def test_cx31_exhibit_node_and_depicts_exhibit_of_roundtrip():
+    """T-X09/T-X13: Exhibit / ExhibitProps, EXHIBIT_OF, DEPICTS { role }, and ABOUT { role: callout } wire parity."""
+    from mindgraph import (
+        AboutProps,
+        AboutRole,
+        CausesProps,
+        DepictsProps,
+        ExhibitKind,
+        ExhibitOfProps,
+        ExhibitProps,
+    )
+
+    assert ExhibitKind is not None
+    assert AboutRole is not None
+    assert ExhibitOfProps is not None
+    assert CausesProps is not None
+
+    full_props: ExhibitProps = {
+        "exhibit_kind": "chart",
+        "label_in_doc": "Figure 2",
+        "caption": "Quarterly revenue growth",
+        "visual_summary": "Bar chart showing Q1=108M and Q2=114M",
+        "ocr_text": "Q1 108 Q2 114",
+        "asset_key": "org-1/doc-1/fig-2.png",
+        "thumbnail_key": "org-1/doc-1/fig-2-thumb.png",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source_withheld": "redacted_pii",
+        "mime_type": "image/png",
+        "dimensions_px": (1200, 800),
+        "page": 4,
+        "bbox_norm": (0.1, 0.2, 0.9, 0.6),
+        "structured_data": {"columns": ["Q1", "Q2"], "rows": [[108, 114]]},
+    }
+    wire_full_props = {
+        **full_props,
+        "dimensions_px": [1200, 800],
+        "bbox_norm": [0.1, 0.2, 0.9, 0.6],
+    }
+    minimal_props: ExhibitProps = {
+        "exhibit_kind": "table",
+        "visual_summary": "Summary table",
+    }
+    depicts_role: DepictsProps = {"role": "primary_subject"}
+    depicts_empty: DepictsProps = {}
+    about_callout: AboutProps = {"role": "callout"}
+    about_empty: AboutProps = {}
+
+    seen: list[tuple[str, str, dict | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode()) if request.content else None
+        seen.append((request.method, str(request.url), body))
+        if request.method == "POST" and request.url.path == "/node":
+            return httpx.Response(
+                200,
+                json={
+                    "uid": "ex-1",
+                    "label": body["label"],
+                    "summary": body["props"].get("visual_summary", ""),
+                    "node_type": "Exhibit",
+                    "layer": "reality",
+                    "confidence": 0.95,
+                    "salience": 0.8,
+                    "props": body["props"],
+                },
+            )
+        if request.method == "GET" and request.url.path == "/node/ex-1":
+            return httpx.Response(
+                200,
+                json={
+                    "uid": "ex-1",
+                    "label": "Figure 2: Quarterly revenue growth",
+                    "summary": "Bar chart showing Q1=108M and Q2=114M",
+                    "node_type": "Exhibit",
+                    "layer": "reality",
+                    "props": wire_full_props,
+                },
+            )
+        if request.method == "GET" and request.url.path == "/edges":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "uid": "e-exhibit-of",
+                        "from_uid": "ex-1",
+                        "to_uid": "doc-1",
+                        "edge_type": "EXHIBIT_OF",
+                        "props": {"_type": "ExhibitOf"},
+                    },
+                    {
+                        "uid": "e-depicts-role",
+                        "from_uid": "ex-1",
+                        "to_uid": "ent-1",
+                        "edge_type": "DEPICTS",
+                        "props": {"_type": "Depicts", "role": "primary_subject"},
+                    },
+                    {
+                        "uid": "e-depicts-empty",
+                        "from_uid": "ex-1",
+                        "to_uid": "ent-2",
+                        "edge_type": "DEPICTS",
+                        "props": {"_type": "Depicts"},
+                    },
+                    {
+                        "uid": "e-about-callout",
+                        "from_uid": "c-1",
+                        "to_uid": "ex-1",
+                        "edge_type": "ABOUT",
+                        "props": {"_type": "About", "role": "callout"},
+                    },
+                    {
+                        "uid": "e-about-empty",
+                        "from_uid": "c-2",
+                        "to_uid": "ent-1",
+                        "edge_type": "ABOUT",
+                        "props": {"_type": "About"},
+                    },
+                ],
+            )
+        return httpx.Response(200, json={"uid": "e-ok"})
+
+    client = MindGraph(BASE_URL, api_key="test-placeholder")
+    client._client = httpx.Client(
+        base_url=client.base_url, transport=httpx.MockTransport(handler)
+    )
+    try:
+        created_full = client.add_node(
+            "Figure 2: Quarterly revenue growth",
+            node_type="Exhibit",
+            props=dict(full_props),
+        )
+        created_minimal = client.add_node(
+            "Table 1",
+            node_type="Exhibit",
+            props=dict(minimal_props),
+        )
+        fetched = client.get_node("ex-1")
+
+        client.add_edge("ex-1", "ent-1", "Depicts", props=dict(depicts_role))
+        client.add_edge("ex-1", "ent-2", "Depicts", props=dict(depicts_empty))
+        client.add_edge("c-1", "ex-1", "About", props=dict(about_callout))
+        client.add_edge("c-2", "ent-1", "About", props=dict(about_empty))
+        edges = client.get_edges(from_uid="ex-1")
+        client.get_edge_between("ex-1", "doc-1", edge_type="EXHIBIT_OF")
+        client.get_edge_between("ex-1", "ent-1", edge_type="DEPICTS")
+    finally:
+        client.close()
+
+    assert seen[0][2] == {
+        "label": "Figure 2: Quarterly revenue growth",
+        "props": {"_type": "Exhibit", **wire_full_props},
+    }
+    assert seen[1][2] == {
+        "label": "Table 1",
+        "props": {
+            "_type": "Exhibit",
+            "exhibit_kind": "table",
+            "visual_summary": "Summary table",
+        },
+    }
+    assert created_full["node_type"] == "Exhibit"
+    assert created_full["layer"] == "reality"
+    assert created_minimal["node_type"] == "Exhibit"
+    assert fetched["node_type"] == "Exhibit"
+    assert fetched["props"] == wire_full_props
+
+    assert seen[3][2] == {
+        "from_uid": "ex-1",
+        "to_uid": "ent-1",
+        "props": {"_type": "Depicts", "role": "primary_subject"},
+    }
+    assert seen[4][2] == {
+        "from_uid": "ex-1",
+        "to_uid": "ent-2",
+        "props": {"_type": "Depicts"},
+    }
+    assert seen[5][2] == {
+        "from_uid": "c-1",
+        "to_uid": "ex-1",
+        "props": {"_type": "About", "role": "callout"},
+    }
+    assert seen[6][2] == {
+        "from_uid": "c-2",
+        "to_uid": "ent-1",
+        "props": {"_type": "About"},
+    }
+
+    assert edges[0]["edge_type"] == "EXHIBIT_OF"
+    assert edges[0]["props"] == {"_type": "ExhibitOf"}
+    assert edges[1]["edge_type"] == "DEPICTS"
+    assert edges[1]["props"] == {"_type": "Depicts", "role": "primary_subject"}
+    assert edges[2]["edge_type"] == "DEPICTS"
+    assert edges[2]["props"] == {"_type": "Depicts"}
+    assert edges[3]["edge_type"] == "ABOUT"
+    assert edges[3]["props"] == {"_type": "About", "role": "callout"}
+    assert edges[4]["edge_type"] == "ABOUT"
+    assert edges[4]["props"] == {"_type": "About"}
+
+    assert "edge_type=EXHIBIT_OF" in seen[8][1]
+    assert "edge_type=DEPICTS" in seen[9][1]
