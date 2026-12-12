@@ -1,3 +1,4 @@
+from .graph_clear import GraphClearJob, GraphClearResult
 from .client import (
     DOCUMENT_STATUS_CONTRACT,
     AboutProps,
@@ -89,6 +90,8 @@ __all__ = [
     "ExhibitKind",
     "ExhibitOfProps",
     "ExhibitProps",
+    "GraphClearJob",
+    "GraphClearResult",
     "MemoryClient",
     "MindGraph",
     "MindGraphError",

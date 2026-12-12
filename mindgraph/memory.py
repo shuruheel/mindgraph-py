@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, Optional, TypedDict, Union, cast
+from typing import TYPE_CHECKING, Any, List, Literal, Optional, TypedDict, Union, cast
 
 if TYPE_CHECKING:
     from .client import MindGraph
@@ -207,7 +207,7 @@ class MemoryClient:
                     "node_filter": node_filter, "limit": limit, "cursor": cursor}))
 
     def profile(self, *, project_uid: Optional[str] = None, node_filter: Optional[NodeFilter] = None,
-                include_org_space: bool = False, sections: Optional[list[Section]] = None,
+                include_org_space: bool = False, sections: Optional[List[Section]] = None,
                 max_items: Optional[int] = None, format: Literal["json", "text"] = "json",
                 max_tokens: Optional[int] = None) -> TextProfileResponse:
         return cast(TextProfileResponse, self._call("profile", {"project_uid": project_uid,
@@ -218,7 +218,7 @@ class MemoryClient:
     def context(self, query: str, *, project_uid: Optional[str] = None,
                 include_org_space: bool = False, node_filter: Optional[NodeFilter] = None,
                 node_limit: Optional[int] = None, article_limit: Optional[int] = None,
-                chunk_limit: Optional[int] = None, node_types: Optional[list[str]] = None,
+                chunk_limit: Optional[int] = None, node_types: Optional[List[str]] = None,
                 layer: Optional[str] = None, graph_expansion_limit: Optional[int] = None,
                 graph_max_depth: Optional[int] = None, valid_at: Optional[str] = None,
                 as_of: Optional[str] = None, occurred_from: Optional[str] = None,

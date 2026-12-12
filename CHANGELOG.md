@@ -2,22 +2,30 @@
 
 ## Unreleased
 
-- **Forget responses carry `aliases_kept`, and two refusals are documented.**
-  The `memory()` facade's `ForgetResponse` gains optional `aliases_kept`: how
-  many other memories the caller can see still hold the forgotten label as an
-  alias (at most 100). `forget()` is refused with `already_forgotten` (404) for
-  a memory already forgotten and `merged` (409) for one merged into another, as
-  `MindGraphError.code`. Needs mindgraph-rs #371 and #373; older servers omit
-  the field.
+## 0.22.0 (2026-12-12)
 
-- **`remember()` takes `async_embed`.** MindGraph Cloud now answers
-  `POST /memory/remember` once the text is stored and embeds in the background
-  (about 10 ms of server time against about 220 ms). `remember(text,
-  async_embed=False)` waits for the vector as before. The response's
-  `searchable` gains `vector_pending`, and `bands_evaluated` lists the
-  duplicate checks that ran: a write that returns early skips the `semantic`
-  check, so its `near_duplicates` is empty. The `memory()` facade
-  (`/memory/v1/remember`) is unchanged and always waits.
+Search connected evidence with `forage("release criteria")` and inspect the returned items and stop reason. Four traversal helpers explain how evidence connects. Direct Cloud writes can return while the vector is pending. Set `async_embed=False` on `remember()` when the next operation needs vector search.
+
+### Added
+
+- `pareto_paths()`, `atms_support()`, `detect_cycles()` and `thematic_highways()` expose read-only graph analyses. `include_forage` controls the additional search in context retrieval.
+- `start_graph_clear()` and `get_graph_clear()` start and inspect owner-confirmed Cloud clears. The client checks for job support first and sends the write once.
+- New types describe exhibits, depictions, callouts and causal links.
+- Both `MindGraph` and `AsyncMindGraph` expose the new traversal and Cloud clear methods. The wheel includes a `py.typed` marker for type checkers.
+
+### Changed
+
+- Direct `remember()` responses can report `searchable.vector_pending` and `bands_evaluated`. When the semantic check is skipped, an empty `near_duplicates` list cannot rule out semantic duplicates. The `memory()` facade still waits for indexing.
+- Forget receipts can include `aliases_kept`. The error codes `already_forgotten` (404) and `merged` (409) distinguish two reasons a memory cannot be forgotten.
+
+### Fixed
+
+- Standalone `clear_graph()` now sends an empty JSON object so servers that validate JSON can read the request. This is a destructive operation. Cloud still requires a separate explicit confirmation.
+
+### API and compatibility
+
+- `retrieve(**kwargs)` now declares dictionary results for `forage` and `curation_counts`. Other actions still return lists. Code using a dynamic action should check the result before iterating.
+- `clear_graph()` keeps its standalone behavior. Cloud background clears require an owner JWT and explicit confirmation. A failed job can include partial removal counts. Inspect the receipt after a lost response before making another decision.
 
 ## 0.21.0 (2026-11-24)
 

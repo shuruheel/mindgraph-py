@@ -42,6 +42,12 @@ VALID_ACTIONS: dict[str, set[str]] = {
         "resolve",
         "fuzzy_resolve",
         "merge",
+        "prepare_resolve",
+        "apply_resolve",
+        "resolve_candidate",
+        "undo_resolve",
+        "dismiss_candidate",
+        "undismiss_candidate",
         "relate",
     },
     "/reality/series": {
@@ -104,6 +110,8 @@ VALID_ACTIONS: dict[str, set[str]] = {
         "get_policies",
         "set_remember_instructions",
         "get_remember_instructions",
+        "ensure_space",
+        "backfill_space_nodes",
     },
     "/memory/sync": {"scan", "begin", "record", "finalize", "status", "abandon"},
     "/agent/plan": {
@@ -120,9 +128,12 @@ VALID_ACTIONS: dict[str, set[str]] = {
         "block_task",
         "complete_task",
         "abandon_iteration",
+        "release_lease",
     },
     "/agent/governance": {
         "create_policy",
+        "set_policy_status",
+        "set_agent_status",
         "set_budget",
         "request_approval",
         "resolve_approval",
@@ -141,6 +152,7 @@ VALID_ACTIONS: dict[str, set[str]] = {
         "text",
         "semantic",
         "hybrid",
+        "forage",
         "active_goals",
         "open_questions",
         "weak_claims",
@@ -153,7 +165,10 @@ VALID_ACTIONS: dict[str, set[str]] = {
         "layer",
         "recent",
     },
-    "/traverse": {"chain", "neighborhood", "path", "subgraph"},
+    "/traverse": {
+        "chain", "neighborhood", "path", "subgraph", "top_k_paths", "epistemic_support",
+        "pareto_paths", "atms_support", "cycles", "thematic_highways",
+    },
     "/evolve": {
         "update",
         "tombstone",
@@ -164,6 +179,10 @@ VALID_ACTIONS: dict[str, set[str]] = {
         "tombstone_edge",
         "restore_edge",
         "tombstone_cascade",
+        "promote_space",
+        "correct",
+        "retract",
+        "undo_correction",
     },
 }
 

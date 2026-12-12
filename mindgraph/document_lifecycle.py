@@ -390,15 +390,16 @@ async def _fetch_cancellable_async(
     if cancel_event.is_set():
         return None, True
 
-    fetch_task: asyncio.Task[httpx.Response] = asyncio.create_task(
+    fetch_task: asyncio.Future[httpx.Response] = asyncio.ensure_future(
         fetch_once(timeout_s)
     )
     cancel_task: asyncio.Task[None] = asyncio.create_task(
         _wait_for_cancel_event(cancel_event)
     )
     try:
+        tasks: set[asyncio.Future[Any]] = {fetch_task, cancel_task}
         done, pending = await asyncio.wait(
-            {fetch_task, cancel_task},
+            tasks,
             return_when=asyncio.FIRST_COMPLETED,
         )
         for task in pending:
