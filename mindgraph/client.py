@@ -1833,9 +1833,9 @@ class MindGraph:
                 are returned; undated nodes are excluded under a window.
             include_ledger: Re-admit operational ledger and work-state nodes
                 (sessions, executions, tasks, plans), excluded by default.
-            include_forage: Override the default-on additive cross-tree foraging
-                leg (``False`` to opt out; ``True`` to force execution and return
-                the ``forage`` telemetry block).
+            include_forage: Set ``True`` to request cross-tree foraging and its
+                ``forage`` telemetry block, or ``False`` to disable it. Omit to use
+                the server default.
             article_char_limit: Bound each article's ``content`` to this many
                 characters by query-aware excerpting (default 6000; 0 =
                 unlimited). The response flags ``excerpted``.
