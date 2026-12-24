@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- `batch()` names its parameters `nodes`, `edges` and `agent_id`, and documents `weight`, `confidence` and `props` on links. Earlier servers ignored the weight and confidence of a batch link, and stored 0.5 and 1.
+- The matching server also answers 400 to a batch field it does not know, such as `valid_from` or `space_uid`, which earlier servers ignored.
+
 ## 0.22.0 (2026-12-12)
 
 Search connected evidence with `forage("release criteria")` and inspect the returned items and stop reason. Four traversal helpers explain how evidence connects. Direct Cloud writes can return while the vector is pending. Set `async_embed=False` on `remember()` when the next operation needs vector search.

@@ -1258,3 +1258,19 @@ def test_cx31_exhibit_node_and_depicts_exhibit_of_roundtrip():
 
     assert "edge_type=EXHIBIT_OF" in seen[8][1]
     assert "edge_type=DEPICTS" in seen[9][1]
+
+
+def test_batch_sends_the_weight_confidence_and_props_of_a_link():
+    capture = Capture()
+    client = make_client(capture)
+    edge = {
+        "from_uid": "a",
+        "to_uid": "b",
+        "edge_type": "SUPPORTS",
+        "weight": 0.9,
+        "confidence": 0.8,
+        "props": {"strength": 0.7},
+    }
+    client.batch(edges=[edge])
+    assert (capture.method, capture.path) == ("POST", "/batch")
+    assert capture.body == {"edges": [edge]}
