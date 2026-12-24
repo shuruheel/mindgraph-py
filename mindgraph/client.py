@@ -1271,8 +1271,29 @@ class MindGraph:
 
     # ---- Batch ----
 
-    def batch(self, **kwargs: Any) -> Any:
-        return self._request("POST", "/batch", kwargs)
+    def batch(
+        self,
+        *,
+        nodes: list[dict[str, Any]] | None = None,
+        edges: list[dict[str, Any]] | None = None,
+        agent_id: str | None = None,
+    ) -> Any:
+        """Create several nodes and links in one request.
+
+        A node takes ``label``, ``node_type`` (or ``props["_type"]``), ``props``,
+        ``summary``, ``confidence`` and ``salience``. A link takes ``from_uid``,
+        ``to_uid``, ``edge_type``, ``weight`` (0 to 1, default 0.5),
+        ``confidence`` (0 to 1, default 1) and ``props``. Links refer to nodes
+        that exist, so create the nodes first and use the ``node_uids`` returned.
+        """
+        body: dict[str, Any] = {}
+        if nodes is not None:
+            body["nodes"] = nodes
+        if edges is not None:
+            body["edges"] = edges
+        if agent_id is not None:
+            body["agent_id"] = agent_id
+        return self._request("POST", "/batch", body)
 
     def get_nodes_batch(self, uids: list[str]) -> list[dict[str, Any]]:
         """Fetch multiple nodes by UID in a single request."""
