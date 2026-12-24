@@ -552,11 +552,12 @@ class TestAgentGovernance:
         uids["approval"] = r["uid"]
 
     def test_resolve_approval(self, mg, uids):
-        r = mg.governance(
-            action="resolve_approval",
-            approval_uid=uids["approval"],
-            approved=True,
-        )
+        # Only a signed-in person approves; an API key can deny.
+        approval = {"action": "resolve_approval", "approval_uid": uids["approval"]}
+        with pytest.raises(MindGraphError) as refused:
+            mg.governance(**approval, approved=True)
+        assert refused.value.status == 403
+        r = mg.governance(**approval, approved=False)
         assert r is not None
 
     def test_get_pending(self, mg):
