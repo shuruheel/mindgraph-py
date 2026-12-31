@@ -404,3 +404,93 @@ class OntologyRelationTypeInput(OntologyRelationTypeInputRequired, total=False):
     review_policy: Literal["always", "low_confidence", "never"]
     semantic_match: Optional[SemanticMatch]
     backing: Optional[dict[str, Any]]
+
+
+class OntologySnapshotRequestRequired(TypedDict):
+    schema_id: str
+
+
+class OntologySnapshotRequest(OntologySnapshotRequestRequired, total=False):
+    project_uid: str
+    object_types: list[str]
+    since_revision: int
+    expected_tombstone_generation: int
+    fail_closed_on_tombstone: bool
+    recorded_us_lte: int
+    include_relations: bool
+    clearance_tier: str
+    limit: int
+
+
+class SnapshotObjectEntry(TypedDict):
+    uid: str
+    revision: int
+    object_type: str
+    label: str
+    summary: str
+    version: int
+    confidence: float
+    recorded_us: int
+    created_at: float
+    updated_at: float
+    fields: dict[str, Any]
+    props: dict[str, Any]
+
+
+class SnapshotRelationEntry(TypedDict):
+    uid: str
+    from_uid: str
+    to_uid: str
+    relation_type: str
+    confidence: float
+    weight: float
+    created_at: float
+    updated_at: float
+    fields: dict[str, Any]
+    props: dict[str, Any]
+
+
+class OntologySnapshotResponseRequired(TypedDict):
+    schema_id: str
+    head_revision: int
+    tombstone_generation: int
+    since_revision: int
+    returned_count: int
+    has_more: bool
+    objects: list[SnapshotObjectEntry]
+    relations: list[SnapshotRelationEntry]
+
+
+class OntologySnapshotResponse(OntologySnapshotResponseRequired, total=False):
+    live_count: int
+    delta: bool
+    next_revision: int
+
+
+class BatchDomainObjectInputRequired(TypedDict):
+    object_type: str
+    canonical_name: str
+
+
+class BatchDomainObjectInput(BatchDomainObjectInputRequired, total=False):
+    uid: str
+    summary: str
+    fields: dict[str, Any]
+    aliases: list[str]
+    identity: dict[str, Any]
+    confidence: float
+    reason: str
+
+
+class CreatedObjectResponse(TypedDict):
+    uid: str
+    revision: int
+    created: bool
+    object_type: str
+
+
+class BatchCreateObjectsResponse(TypedDict):
+    schema_id: str
+    head_revision: int
+    tombstone_generation: int
+    created: list[CreatedObjectResponse]
