@@ -10,6 +10,7 @@ READ_POSTS = {
     "/search", "/retrieve/context", "/navigate", "/nodes/batch", "/edges/batch", "/subgraph",
     "/embeddings/search", "/embeddings/search-text", "/ontology/query",
     "/ontology/query/structured", "/ontology/objects/search",
+    "/ontology/snapshot", "/v1/ontology/snapshot",
 }
 READ_ACTIONS = {
     "/retrieve": {"text", "semantic", "hybrid", "forage", "active_goals", "open_questions",

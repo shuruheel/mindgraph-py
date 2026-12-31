@@ -129,6 +129,212 @@ def _navigate_body(action: str, fields: Dict[str, Any]) -> Dict[str, Any]:
     return body
 
 
+def _merge_non_none(
+    body: dict[str, Any],
+    optional: dict[str, Any],
+    extra: dict[str, Any] | None = None,
+    *,
+    protected_keys: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    for key, value in optional.items():
+        if value is not None:
+            body[key] = value
+    if extra:
+        for key, value in extra.items():
+            if value is not None and key not in protected_keys:
+                body[key] = value
+    return body
+
+
+def _create_skill_body(
+    *,
+    name: str,
+    description: str,
+    content: str,
+    skill_source: str,
+    summary: str | None,
+    space_uid: str | None,
+    step_uses: list[str] | None,
+    agent_id: str | None,
+    extra: dict[str, Any],
+) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "action": "create",
+        "name": name,
+        "description": description,
+        "content": content,
+        "skill_source": skill_source,
+    }
+    return _merge_non_none(
+        body,
+        {
+            "summary": summary,
+            "space_uid": space_uid,
+            "step_uses": step_uses,
+            "agent_id": agent_id,
+        },
+        extra,
+        protected_keys=("action",),
+    )
+
+
+def _update_skill_body(
+    uid: str,
+    *,
+    description: str | None,
+    content: str | None,
+    summary: str | None,
+    step_uses: list[str] | None,
+    expected_content_hash: str | None,
+    agent_id: str | None,
+    extra: dict[str, Any],
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"action": "update", "uid": uid}
+    return _merge_non_none(
+        body,
+        {
+            "description": description,
+            "content": content,
+            "summary": summary,
+            "step_uses": step_uses,
+            "expected_content_hash": expected_content_hash,
+            "agent_id": agent_id,
+        },
+        extra,
+        protected_keys=("action", "uid"),
+    )
+
+
+def _set_skill_status_body(
+    uid: str,
+    *,
+    status: str,
+    expected_content_hash: str | None,
+    status_reason: str | None,
+    agent_id: str | None,
+    extra: dict[str, Any],
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"action": "set_status", "uid": uid, "status": status}
+    return _merge_non_none(
+        body,
+        {
+            "expected_content_hash": expected_content_hash,
+            "status_reason": status_reason,
+            "agent_id": agent_id,
+        },
+        extra,
+        protected_keys=("action", "uid", "status"),
+    )
+
+
+def _get_skill_body(
+    *,
+    uid: str | None,
+    name: str | None,
+    space_uid: str | None,
+) -> dict[str, Any]:
+    if not uid and not name:
+        raise ValueError("get_skill() requires at least one of uid or name")
+    body: dict[str, Any] = {"action": "get"}
+    return _merge_non_none(
+        body,
+        {"uid": uid, "name": name, "space_uid": space_uid},
+    )
+
+
+def _list_skills_body(
+    *,
+    status: str | None,
+    granted_to: str | None,
+    limit: int | None,
+    offset: int | None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"action": "list"}
+    return _merge_non_none(
+        body,
+        {
+            "status": status,
+            "granted_to": granted_to,
+            "limit": limit,
+            "offset": offset,
+        },
+    )
+
+
+def _ontology_snapshot_body(
+    schema_id: str,
+    *,
+    project_uid: str | None,
+    object_types: list[str] | None,
+    since_revision: int | None,
+    expected_tombstone_generation: int | None,
+    fail_closed_on_tombstone: bool,
+    recorded_us_lte: int | None,
+    include_relations: bool,
+    clearance_tier: str | None,
+    limit: int | None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "schema_id": schema_id,
+        "fail_closed_on_tombstone": fail_closed_on_tombstone,
+        "include_relations": include_relations,
+    }
+    return _merge_non_none(
+        body,
+        {
+            "project_uid": project_uid,
+            "object_types": object_types,
+            "since_revision": since_revision,
+            "expected_tombstone_generation": expected_tombstone_generation,
+            "recorded_us_lte": recorded_us_lte,
+            "clearance_tier": clearance_tier,
+            "limit": limit,
+        },
+    )
+
+
+def _create_domain_objects_batch_body(
+    *,
+    schema_id: str,
+    objects: list[dict[str, Any]],
+    project_uid: str | None,
+    reason: str | None,
+) -> dict[str, Any]:
+    if not objects:
+        raise ValueError("create_domain_objects_batch() requires a non-empty objects list")
+    body: dict[str, Any] = {"schema_id": schema_id, "objects": objects}
+    return _merge_non_none(body, {"project_uid": project_uid, "reason": reason})
+
+
+def _create_domain_relation_body(
+    *,
+    schema_id: str,
+    relation_type: str,
+    from_uid: str,
+    to_uid: str,
+    fields: dict[str, Any] | None,
+    confidence: float | None,
+    project_uid: str | None,
+    extra: dict[str, Any],
+) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "schema_id": schema_id,
+        "relation_type": relation_type,
+        "from_uid": from_uid,
+        "to_uid": to_uid,
+    }
+    return _merge_non_none(
+        body,
+        {
+            "fields": fields,
+            "confidence": confidence,
+            "project_uid": project_uid,
+        },
+        extra,
+        protected_keys=("schema_id", "relation_type", "from_uid", "to_uid"),
+    )
+
+
 class MindGraph:
     """Client for the MindGraph REST API."""
 
@@ -743,6 +949,107 @@ class MindGraph:
 
     def risk(self, **kwargs: Any) -> Any:
         return self._request("POST", "/action/risk", kwargs)
+
+    def create_skill(
+        self,
+        *,
+        name: str,
+        description: str,
+        content: str,
+        skill_source: str = "authored",
+        summary: str | None = None,
+        space_uid: str | None = None,
+        step_uses: list[str] | None = None,
+        agent_id: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Create a governed skill candidate via ``POST /action/skill``."""
+        body = _create_skill_body(
+            name=name,
+            description=description,
+            content=content,
+            skill_source=skill_source,
+            summary=summary,
+            space_uid=space_uid,
+            step_uses=step_uses,
+            agent_id=agent_id,
+            extra=kwargs,
+        )
+        return self._request("POST", "/action/skill", body)
+
+    def update_skill(
+        self,
+        uid: str,
+        *,
+        description: str | None = None,
+        content: str | None = None,
+        summary: str | None = None,
+        step_uses: list[str] | None = None,
+        expected_content_hash: str | None = None,
+        agent_id: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Update a governed skill candidate via ``POST /action/skill``."""
+        body = _update_skill_body(
+            uid,
+            description=description,
+            content=content,
+            summary=summary,
+            step_uses=step_uses,
+            expected_content_hash=expected_content_hash,
+            agent_id=agent_id,
+            extra=kwargs,
+        )
+        return self._request("POST", "/action/skill", body)
+
+    def set_skill_status(
+        self,
+        uid: str,
+        *,
+        status: str,
+        expected_content_hash: str | None = None,
+        status_reason: str | None = None,
+        agent_id: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Transition a governed skill's review status via ``POST /action/skill``."""
+        body = _set_skill_status_body(
+            uid,
+            status=status,
+            expected_content_hash=expected_content_hash,
+            status_reason=status_reason,
+            agent_id=agent_id,
+            extra=kwargs,
+        )
+        return self._request("POST", "/action/skill", body)
+
+    def get_skill(
+        self,
+        *,
+        uid: str | None = None,
+        name: str | None = None,
+        space_uid: str | None = None,
+    ) -> dict[str, Any]:
+        """Fetch a governed skill by ``uid`` or ``name`` via ``POST /action/skill``."""
+        body = _get_skill_body(uid=uid, name=name, space_uid=space_uid)
+        return self._request("POST", "/action/skill", body)
+
+    def list_skills(
+        self,
+        *,
+        status: str | None = None,
+        granted_to: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> dict[str, Any]:
+        """List governed skills via ``POST /action/skill``."""
+        body = _list_skills_body(
+            status=status,
+            granted_to=granted_to,
+            limit=limit,
+            offset=offset,
+        )
+        return self._request("POST", "/action/skill", body)
 
     # ---- Memory Layer ----
 
@@ -2672,6 +2979,77 @@ class MindGraph:
             "PATCH", f"/v1/ontology/objects/{quote(uid, safe='')}", body
         )
 
+    def ontology_snapshot(
+        self,
+        schema_id: str,
+        *,
+        project_uid: str | None = None,
+        object_types: list[str] | None = None,
+        since_revision: int | None = None,
+        expected_tombstone_generation: int | None = None,
+        fail_closed_on_tombstone: bool = False,
+        recorded_us_lte: int | None = None,
+        include_relations: bool = True,
+        clearance_tier: str | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        """Fetch a consistent ontology snapshot or incremental delta via ``POST /v1/ontology/snapshot``."""
+        body = _ontology_snapshot_body(
+            schema_id,
+            project_uid=project_uid,
+            object_types=object_types,
+            since_revision=since_revision,
+            expected_tombstone_generation=expected_tombstone_generation,
+            fail_closed_on_tombstone=fail_closed_on_tombstone,
+            recorded_us_lte=recorded_us_lte,
+            include_relations=include_relations,
+            clearance_tier=clearance_tier,
+            limit=limit,
+        )
+        return self._request("POST", "/v1/ontology/snapshot", body)
+
+    def create_domain_objects_batch(
+        self,
+        *,
+        schema_id: str,
+        objects: list[dict[str, Any]],
+        project_uid: str | None = None,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        """Create multiple domain objects in a single batch via ``POST /v1/ontology/objects/batch``."""
+        body = _create_domain_objects_batch_body(
+            schema_id=schema_id,
+            objects=objects,
+            project_uid=project_uid,
+            reason=reason,
+        )
+        return self._request("POST", "/v1/ontology/objects/batch", body)
+
+    def create_domain_relation(
+        self,
+        *,
+        schema_id: str,
+        relation_type: str,
+        from_uid: str,
+        to_uid: str,
+        fields: dict[str, Any] | None = None,
+        confidence: float | None = None,
+        project_uid: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Create a directed domain relation via ``POST /v1/ontology/relations``."""
+        body = _create_domain_relation_body(
+            schema_id=schema_id,
+            relation_type=relation_type,
+            from_uid=from_uid,
+            to_uid=to_uid,
+            fields=fields,
+            confidence=confidence,
+            project_uid=project_uid,
+            extra=kwargs,
+        )
+        return self._request("POST", "/v1/ontology/relations", body)
+
     # ---- Extraction ----
 
     def extract_ontology(
@@ -3011,6 +3389,182 @@ class AsyncMindGraph:
             cancel_event=cancel_event,
             fetch_once=lambda rem_s: self._client.request("GET", path, timeout=rem_s),
         )
+
+    # ---- Governed Skills (POST /action/skill) ----
+
+    async def create_skill(
+        self,
+        *,
+        name: str,
+        description: str,
+        content: str,
+        skill_source: str = "authored",
+        summary: str | None = None,
+        space_uid: str | None = None,
+        step_uses: list[str] | None = None,
+        agent_id: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Create a governed skill candidate via ``POST /action/skill``."""
+        body = _create_skill_body(
+            name=name,
+            description=description,
+            content=content,
+            skill_source=skill_source,
+            summary=summary,
+            space_uid=space_uid,
+            step_uses=step_uses,
+            agent_id=agent_id,
+            extra=kwargs,
+        )
+        return await self._request("POST", "/action/skill", body)
+
+    async def update_skill(
+        self,
+        uid: str,
+        *,
+        description: str | None = None,
+        content: str | None = None,
+        summary: str | None = None,
+        step_uses: list[str] | None = None,
+        expected_content_hash: str | None = None,
+        agent_id: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Update a governed skill candidate via ``POST /action/skill``."""
+        body = _update_skill_body(
+            uid,
+            description=description,
+            content=content,
+            summary=summary,
+            step_uses=step_uses,
+            expected_content_hash=expected_content_hash,
+            agent_id=agent_id,
+            extra=kwargs,
+        )
+        return await self._request("POST", "/action/skill", body)
+
+    async def set_skill_status(
+        self,
+        uid: str,
+        *,
+        status: str,
+        expected_content_hash: str | None = None,
+        status_reason: str | None = None,
+        agent_id: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Transition a governed skill's review status via ``POST /action/skill``."""
+        body = _set_skill_status_body(
+            uid,
+            status=status,
+            expected_content_hash=expected_content_hash,
+            status_reason=status_reason,
+            agent_id=agent_id,
+            extra=kwargs,
+        )
+        return await self._request("POST", "/action/skill", body)
+
+    async def get_skill(
+        self,
+        *,
+        uid: str | None = None,
+        name: str | None = None,
+        space_uid: str | None = None,
+    ) -> dict[str, Any]:
+        """Fetch a governed skill by ``uid`` or ``name`` via ``POST /action/skill``."""
+        body = _get_skill_body(uid=uid, name=name, space_uid=space_uid)
+        return await self._request("POST", "/action/skill", body)
+
+    async def list_skills(
+        self,
+        *,
+        status: str | None = None,
+        granted_to: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> dict[str, Any]:
+        """List governed skills via ``POST /action/skill``."""
+        body = _list_skills_body(
+            status=status,
+            granted_to=granted_to,
+            limit=limit,
+            offset=offset,
+        )
+        return await self._request("POST", "/action/skill", body)
+
+    # ---- Ontology Snapshot, Batch Write & Relations ----
+
+    async def ontology_snapshot(
+        self,
+        schema_id: str,
+        *,
+        project_uid: str | None = None,
+        object_types: list[str] | None = None,
+        since_revision: int | None = None,
+        expected_tombstone_generation: int | None = None,
+        fail_closed_on_tombstone: bool = False,
+        recorded_us_lte: int | None = None,
+        include_relations: bool = True,
+        clearance_tier: str | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        """Fetch a consistent ontology snapshot or incremental delta via ``POST /v1/ontology/snapshot``."""
+        body = _ontology_snapshot_body(
+            schema_id,
+            project_uid=project_uid,
+            object_types=object_types,
+            since_revision=since_revision,
+            expected_tombstone_generation=expected_tombstone_generation,
+            fail_closed_on_tombstone=fail_closed_on_tombstone,
+            recorded_us_lte=recorded_us_lte,
+            include_relations=include_relations,
+            clearance_tier=clearance_tier,
+            limit=limit,
+        )
+        return await self._request("POST", "/v1/ontology/snapshot", body)
+
+    async def create_domain_objects_batch(
+        self,
+        *,
+        schema_id: str,
+        objects: list[dict[str, Any]],
+        project_uid: str | None = None,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        """Create multiple domain objects in a single batch via ``POST /v1/ontology/objects/batch``."""
+        body = _create_domain_objects_batch_body(
+            schema_id=schema_id,
+            objects=objects,
+            project_uid=project_uid,
+            reason=reason,
+        )
+        return await self._request("POST", "/v1/ontology/objects/batch", body)
+
+    async def create_domain_relation(
+        self,
+        *,
+        schema_id: str,
+        relation_type: str,
+        from_uid: str,
+        to_uid: str,
+        fields: dict[str, Any] | None = None,
+        confidence: float | None = None,
+        project_uid: str | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Create a directed domain relation via ``POST /v1/ontology/relations``."""
+        body = _create_domain_relation_body(
+            schema_id=schema_id,
+            relation_type=relation_type,
+            from_uid=from_uid,
+            to_uid=to_uid,
+            fields=fields,
+            confidence=confidence,
+            project_uid=project_uid,
+            extra=kwargs,
+        )
+        return await self._request("POST", "/v1/ontology/relations", body)
 
 
 __all__ = [
